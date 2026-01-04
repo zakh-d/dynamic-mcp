@@ -1,0 +1,20 @@
+{
+  "add_numbers": {
+    "description": "Add two numbers together",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "a": { "type": "number" },
+        "b": { "type": "number" }
+      },
+      "required": ["a", "b"]
+    }
+  },
+  "get_server_time": {
+    "description": "Get the current server time in UTC as Unix timestamp",
+    "input_schema": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+}
