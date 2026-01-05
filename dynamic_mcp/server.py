@@ -14,29 +14,30 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 import uvicorn
 
-from src.loader import FileToolLoader, ToolLoader
-from src.tools import execute_tool
+from dynamic_mcp.loader import FileToolLoader, ToolLoader
+from dynamic_mcp.tools import execute_tool
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 logger = logging.getLogger("dynamic-mcp-server")
 
+
 class DynamicMCPServer:
     def __init__(self, tool_loader: ToolLoader):
         self.tool_loader = tool_loader
         self.server = Server("dynamic-tools-mcp")
-        
+
         # Register handlers directly to the request_handlers dict
         self.server.request_handlers[types.ListToolsRequest] = self.list_tools
         self.server.request_handlers[types.CallToolRequest] = self.call_tool
-        
+
         logger.info(f"Registered handlers: {list(self.server.request_handlers.keys())}")
-        
+
         # Verify capabilities
         from mcp.server.lowlevel import NotificationOptions
+
         caps = self.server.get_capabilities(
-            notification_options=NotificationOptions(),
-            experimental_capabilities={}
+            notification_options=NotificationOptions(), experimental_capabilities={}
         )
         logger.info(f"Server capabilities: {caps}")
 
@@ -47,21 +48,21 @@ class DynamicMCPServer:
         logger.info("Received tools/list request")
         try:
             tool_definitions = await self.tool_loader.load_tools()
-            
+
             tools_list = []
             for name, defn in tool_definitions.items():
                 tools_list.append(
                     types.Tool(
                         name=name,
                         description=defn.description,
-                        inputSchema=defn.input_schema
+                        inputSchema=defn.input_schema,
                     )
                 )
-            
+
             return types.ServerResult(types.ListToolsResult(tools=tools_list))
         except Exception as e:
             logger.error(f"Error listing tools: {e}")
-            # Return empty list or raise error depending on desired behavior. 
+            # Return empty list or raise error depending on desired behavior.
             # MCP spec suggests returning error if something goes wrong.
             raise
 
@@ -72,26 +73,32 @@ class DynamicMCPServer:
         name = req.params.name
         arguments = req.params.arguments or {}
         logger.info(f"Received tools/call request for tool: {name}")
-        
+
         # We reload tools to validate existence and schema
         tool_definitions = await self.tool_loader.load_tools()
         if name not in tool_definitions:
-             return types.ServerResult(
+            return types.ServerResult(
                 types.CallToolResult(
-                    content=[types.TextContent(type="text", text=f"Tool {name} not found")],
+                    content=[
+                        types.TextContent(type="text", text=f"Tool {name} not found")
+                    ],
                     isError=True,
                 )
             )
-        
+
         tool_def = tool_definitions[name]
-        
+
         # Validate inputs against the loaded schema
         try:
             jsonschema.validate(instance=arguments, schema=tool_def.input_schema)
         except jsonschema.ValidationError as e:
             return types.ServerResult(
                 types.CallToolResult(
-                    content=[types.TextContent(type="text", text=f"Input validation error: {e.message}")],
+                    content=[
+                        types.TextContent(
+                            type="text", text=f"Input validation error: {e.message}"
+                        )
+                    ],
                     isError=True,
                 )
             )
@@ -105,14 +112,14 @@ class DynamicMCPServer:
                 )
             )
         except ValueError as e:
-             return types.ServerResult(
+            return types.ServerResult(
                 types.CallToolResult(
                     content=[types.TextContent(type="text", text=str(e))],
                     isError=True,
                 )
             )
         except Exception as e:
-             return types.ServerResult(
+            return types.ServerResult(
                 types.CallToolResult(
                     content=[types.TextContent(type="text", text=str(e))],
                     isError=True,
@@ -131,17 +138,18 @@ class DynamicMCPServer:
                     server_name="dynamic-tools-mcp",
                     server_version="0.1.0",
                     capabilities=types.ServerCapabilities(
-                        tools=types.ToolsCapability(listChanged=True) 
-                        # We can signal listChanged if we had a watcher, 
+                        tools=types.ToolsCapability(listChanged=True)
+                        # We can signal listChanged if we had a watcher,
                         # but here we just support dynamic listing.
                     ),
                 ),
             )
 
+
 def create_app():
     # Configuration
     tool_source = os.environ.get("MCP_TOOL_SOURCE", "file")
-    
+
     if tool_source == "file":
         tool_file = os.environ.get("MCP_TOOL_FILE", "tools.json")
         loader = FileToolLoader(tool_file)
@@ -150,7 +158,7 @@ def create_app():
         sys.exit(1)
 
     server = DynamicMCPServer(loader)
-    
+
     # Create session manager
     session_manager = StreamableHTTPSessionManager(server.server)
 
@@ -160,17 +168,15 @@ def create_app():
             yield
 
     return Starlette(
-        routes=[
-            Mount("/mcp", app=session_manager.handle_request)
-        ],
-        lifespan=lifespan
+        routes=[Mount("/mcp", app=session_manager.handle_request)], lifespan=lifespan
     )
+
 
 async def main():
     # Configuration
     tool_source = os.environ.get("MCP_TOOL_SOURCE", "file")
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
-    
+
     if tool_source == "file":
         tool_file = os.environ.get("MCP_TOOL_FILE", "tools.json")
         loader = FileToolLoader(tool_file)
@@ -187,12 +193,15 @@ async def main():
         # This path is for running directly via python main.py
         # But typically you'd run uvicorn main:app
         logger.info("Starting HTTP server on http://0.0.0.0:8000")
-        config = uvicorn.Config(create_app(), host="0.0.0.0", port=8000, log_level="info")
+        config = uvicorn.Config(
+            create_app(), host="0.0.0.0", port=8000, log_level="info"
+        )
         server = uvicorn.Server(config)
         await server.serve()
     else:
         logger.error(f"Unsupported transport: {transport}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

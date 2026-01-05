@@ -1,7 +1,8 @@
 import json
 import os
-from typing import Protocol, Any, Dict, Optional
+from typing import Protocol, Any, Dict
 from dataclasses import dataclass
+
 
 @dataclass
 class ToolDefinition:
@@ -9,9 +10,10 @@ class ToolDefinition:
     description: str
     input_schema: Dict[str, Any]
 
+
 class ToolLoader(Protocol):
-    async def load_tools(self) -> Dict[str, ToolDefinition]:
-        ...
+    async def load_tools(self) -> Dict[str, ToolDefinition]: ...
+
 
 class FileToolLoader:
     def __init__(self, file_path: str):
@@ -20,17 +22,17 @@ class FileToolLoader:
     async def load_tools(self) -> Dict[str, ToolDefinition]:
         if not os.path.exists(self.file_path):
             return {}
-        
+
         try:
-            with open(self.file_path, 'r') as f:
+            with open(self.file_path, "r") as f:
                 data = json.load(f)
-            
+
             tools = {}
             for name, info in data.items():
                 tools[name] = ToolDefinition(
                     name=name,
                     description=info.get("description", ""),
-                    input_schema=info.get("input_schema", {})
+                    input_schema=info.get("input_schema", {}),
                 )
             return tools
         except Exception as e:

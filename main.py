@@ -1,5 +1,5 @@
 import asyncio
-from src.server import main, create_app
+from dynamic_mcp.server import main, create_app
 
 # Expose app for uvicorn
 app = create_app()
